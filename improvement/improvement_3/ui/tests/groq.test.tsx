@@ -4,14 +4,14 @@ import { afterEach,it,expect,vi } from 'vitest';
 import Playground from '@/features/playground/page';
 import { execution } from '@/lib/api/schemas';
 
-const state=vi.hoisted(()=>({result:null as unknown,ready:true}));
+const state=vi.hoisted(()=>({result:null as unknown,ready:true,loading:false}));
 vi.mock('next/navigation',()=>({useRouter:()=>({}),useSearchParams:()=>new URLSearchParams()}));
 vi.mock('@tanstack/react-query',()=>({useQueryClient:()=>({getQueryData:()=>state.result})}));
 vi.mock('@/components/providers',()=>({useSession:()=>({active:'a'.repeat(32),setActive:vi.fn(),running:false,setRunning:vi.fn()})}));
-vi.mock('@/lib/api/client',()=>({readApi:vi.fn(),useRead:(path:string)=>({data:path.startsWith('trace/')?null:path==='health'?{
+vi.mock('@/lib/api/client',()=>({readApi:vi.fn(),useRead:(path:string)=>({data:state.loading&&path==='strategies'?undefined:path.startsWith('trace/')?null:path==='health'?{
   readiness:true,registered_corpora:['local'],corpus_capabilities:{local:{generation_ready:state.ready}}}:{
   server_limits:{fixed_k:10,logical_ce_pairs:100,ce_attempt_pairs:100,retrieval_iterations:2,selection_rounds:5,duration_ms:30000},
-  entries:[{id:'S3',active:true,unavailable_reasons:[]}]},isError:false})}));
+  surfaces:{playground:['S0','S1','ANCHOR','POOLADAPT_AGENTIC'],research_dashboard:[]},entries:[{id:'S3',active:true,unavailable_reasons:[]},...['S0','S1','ANCHOR','POOLADAPT_AGENTIC'].map(id=>({id,active:true,supported_budgets:id==='S1'?[100]:id==='POOLADAPT_AGENTIC'?[20,50,100]:[10,20,50],unavailable_reasons:[]}))]},isError:false})}));
 
 const fixture={request_id:'a'.repeat(32),trace_id:'a'.repeat(32),status:'answered',answer:'SYNTHETIC MOCK answer',
   citations:['fictional-note'],evidence:[{id:'fictional-note',text:'Invented garden evidence'}],candidates:[],selection_rounds:[],
@@ -26,7 +26,7 @@ const fixture={request_id:'a'.repeat(32),trace_id:'a'.repeat(32),status:'answere
       total_tokens:150,thinking_tokens:20,answer_output_tokens:30,model_version:'openai/gpt-oss-20b',monetary_cost:'0.000035',
       cost_status:'usage_based_estimate',pricing:{currency:'USD'},synthetic:true}}};
 
-afterEach(cleanup);
+afterEach(()=>{cleanup();state.loading=false;});
 it('renders answer, citations, generation usage/cost/latency and existing CE metrics',()=>{
   state.result=execution.parse(fixture);state.ready=true;render(<Playground/>);
   for(const text of ['SYNTHETIC MOCK answer','0.000035 USD',
@@ -92,4 +92,18 @@ it('keeps the recorded dataset separate from edited form state and selects one m
  expect(radios.filter(r=>r.checked)).toHaveLength(1);
  expect((screen.getByRole('radio',{name:'Anchor Selection'}) as HTMLInputElement).checked).toBe(true);
  expect(screen.queryByText('Research History')).toBeNull();
+});
+
+it('preserves a valid budget when method metadata is delayed',()=>{
+ state.result=null;state.loading=true;const view=render(<Playground/>);
+ const anchor=screen.getByRole('radio',{name:'Anchor Selection'}) as HTMLInputElement;
+ expect((anchor.closest('fieldset') as HTMLFieldSetElement).disabled).toBe(true);
+ fireEvent.click(anchor);
+ expect((screen.getByRole('radio',{name:'PoolAdapt Agentic'}) as HTMLInputElement).checked).toBe(true);
+ state.loading=false;view.rerender(<Playground/>);
+ expect((anchor.closest('fieldset') as HTMLFieldSetElement).disabled).toBe(false);
+ fireEvent.click(anchor);
+ expect(anchor.checked).toBe(true);
+ expect((document.querySelector('input[name=logical]') as HTMLInputElement).value).toBe('20');
+ expect((document.querySelector('select[name=budget]') as HTMLSelectElement).value).toBe('20');
 });
