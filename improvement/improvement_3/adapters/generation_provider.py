@@ -166,7 +166,7 @@ class ConfigurableAnswerGenerator:
                 return complete(None,(),None,'EVIDENCE_CONFLICTING' if response['evidence_status']=='conflicting' else 'EVIDENCE_INSUFFICIENT')
             if response.get('answer_form') == 'extractive':
                 accounting.answer_form = 'extractive'
-                accounting.generation_policy = 'f77-extractive-v1'
+                accounting.generation_policy = 'f79-extractive-v2'
                 accounting.claim_count = response.get('claim_count')
                 accounting.answer_support_status = 'extractive_quotes_only'
             answer, citations = response.get('answer'), response.get('citation_document_ids')

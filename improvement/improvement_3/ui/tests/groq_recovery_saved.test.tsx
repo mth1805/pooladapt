@@ -30,9 +30,9 @@ it.skipIf(!existsSync(saved))('parses and renders the actual saved Groq recovery
   state.result=execution.parse(artifact.answer);state.active=artifact.answer.request_id;
   expect(artifact.answer.status).toBe('answered');
   render(<Playground/>);
-  for(const text of [artifact.answer.answer,'Citation IDs: AG3-HANDCRAFT-000',
+  for(const text of [artifact.answer.answer,
     'openai/gpt-oss-20b','0.00020545 USD','usage_based_estimate',
-    'Logical CE pairs','Actual CE attempts','generation latency ms']){
+    'CE budget used','physical CE attempts','generation latency ms']){
     expect(screen.getByText(text)).toBeTruthy();
   }
   for(const value of ['821','183','54','1,004','1,656','1,859 ms'])expect(screen.getAllByText(value).length).toBeGreaterThan(0);

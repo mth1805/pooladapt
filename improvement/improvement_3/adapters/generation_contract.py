@@ -118,7 +118,7 @@ class GenerationAccounting(BaseModel):
     evidence_reason: Literal['RELEVANT_REQUIRES_ANSWERABILITY','NO_CORROBORATED_RELEVANCE'] | None = None
     answer_support_status: Literal['not_assessed','provider_reports_supported','provider_reports_insufficient','provider_reports_conflicting','extractive_quotes_only'] = 'not_assessed'
     answer_form: Literal['generated','extractive'] = 'generated'
-    generation_policy: Literal['f77-extractive-v1'] | None = None
+    generation_policy: Literal['f77-extractive-v1','f79-extractive-v2'] | None = None
     claim_count: int | None = Field(default=None, ge=0, le=3)
 
 

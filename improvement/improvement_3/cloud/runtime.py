@@ -361,7 +361,7 @@ def create_cloud_app(resources: Path, runtime: Path, commit: Callable[[], None],
         from ..monitoring.postgres import request_principal
         import re
         principal = request.headers.get('x-pooladapt-principal', 'pooladapt-owner')
-        if not re.fullmatch(r'(pooladapt-owner|user_[a-f0-9]{64})', principal):
+        if not re.fullmatch(r'(pooladapt-owner|(?:user|guest)_[a-f0-9]{64})', principal):
             return JSONResponse({'detail':'INVALID_TRUSTED_PRINCIPAL'},status_code=403)
         if principal != 'pooladapt-owner' and (request.url.path.startswith('/cloud/') or request.url.path == '/metrics'):
             return JSONResponse({'detail':'OWNER_ONLY'},status_code=403)
@@ -598,7 +598,7 @@ async def neon_boundary(owner: CloudOwner, request: Any, call_next: Any) -> Any:
         seconds = 180+(240 if cold else 0)
         config = user_limits()
         day = 'user-'+datetime.now(timezone.utc).date().isoformat()
-        daily = {**config,'estimated_microusd':round(config['estimated_usd']*1e6)}
+        daily = {**config,'estimated_microusd':min(800000,round(config['estimated_usd']*1e6))}
         daily.pop('estimated_usd')
         charges = {'queries':1,'ce_pairs':maximum,'initializations':int(initialize),
                    'estimated_microusd':math.ceil(seconds*RATE_PER_SECOND*1e6)}
@@ -623,9 +623,14 @@ async def neon_boundary(owner: CloudOwner, request: Any, call_next: Any) -> Any:
                     seconds=0
                 campaign_charges['estimated_microusd'] = math.ceil(seconds*RATE_PER_SECOND*1e6)
             scopes = {approval['authorization_id']:(campaign_charges,validation_limits(approval))}
-        admitted = await anyio.to_thread.run_sync(lambda: store.admit(identity=parsed.client_request_id,
-            owner=owner.owner_id,dataset=parsed.corpus_id,strategy=parsed.strategy_id,maximum=maximum,
-            scopes=scopes,fingerprint=request_fingerprint(request._body)))
+        if store.principal.startswith('guest_'):
+            admitted = await anyio.to_thread.run_sync(lambda: store.adopt(parsed.client_request_id,
+                request_fingerprint(request._body),owner.owner_id))
+            maximum = admitted.maximum if not isinstance(admitted,dict) else maximum
+        else:
+            admitted = await anyio.to_thread.run_sync(lambda: store.admit(identity=parsed.client_request_id,
+                owner=owner.owner_id,dataset=parsed.corpus_id,strategy=parsed.strategy_id,maximum=maximum,
+                scopes=scopes,fingerprint=request_fingerprint(request._body)))
         if isinstance(admitted,dict):
             return JSONResponse(admitted,headers={'X-PoolAdapt-Recovered':'1'})
         reservation: RequestReservation = admitted
@@ -669,7 +674,7 @@ async def neon_boundary(owner: CloudOwner, request: Any, call_next: Any) -> Any:
     except (ValueError, DatabaseUnavailable) as exc:
         known = {'ACCOUNTING_CUTOVER_REQUIRED','IDEMPOTENCY_PAYLOAD_MISMATCH','EXECUTION_OUTCOME_UNKNOWN',
                  'DUPLICATE_DISPATCH','USER_SPENDING_ALLOWANCE_EXHAUSTED','SERVER_LIMIT_EXCEEDED',
-                 'SELECTOR_UNAVAILABLE','INVALID_REQUEST','REQUEST_CE_ALLOWANCE_EXHAUSTED'}
+                 'SELECTOR_UNAVAILABLE','INVALID_REQUEST','REQUEST_CE_ALLOWANCE_EXHAUSTED','GUEST_ADMISSION_REQUIRED','GUEST_REQUEST_IN_FLIGHT','REQUEST_RATE_LIMITED'}
         code = str(exc) if str(exc) in known else 'AUTHORITATIVE_DATABASE_UNAVAILABLE'
         return JSONResponse({'detail':code},status_code=503 if isinstance(exc,DatabaseUnavailable) else 409)
     except Exception:
@@ -746,15 +751,17 @@ def create_history_app() -> Any:
     async def readonly(request: Any, call_next: Any) -> Any:
         from ..monitoring.postgres import request_principal
         import re
-        if request.method != 'GET':
+        if request.method != 'GET' and not (request.method == 'POST' and request.url.path == '/admission/query'):
             return JSONResponse({'detail':'READ_ONLY'},status_code=405)
         principal = request.headers.get('x-pooladapt-principal','pooladapt-owner')
-        if not re.fullmatch(r'(pooladapt-owner|user_[a-f0-9]{64})',principal):
+        if not re.fullmatch(r'(pooladapt-owner|(?:user|guest)_[a-f0-9]{64})',principal):
             return JSONResponse({'detail':'INVALID_TRUSTED_PRINCIPAL'},status_code=403)
         if principal != 'pooladapt-owner' and (request.url.path.startswith('/cloud/') or request.url.path == '/metrics'):
             return JSONResponse({'detail':'OWNER_ONLY'},status_code=403)
         token = request_principal.set(principal)
         try:
+            if request.method == 'POST':
+                return await guest_admission(request,app.state.service.store)
             return await call_next(request)
         finally:
             request_principal.reset(token)
@@ -771,3 +778,52 @@ def create_history_app() -> Any:
         return {'source_sha256':os.environ.get('POOLADAPT_SOURCE_SHA256'),
                 'backend':'neon','principal':'pooladapt-owner','gpu':False}
     return app
+
+
+async def guest_admission(request: Any, store: Any) -> Any:
+    """CPU-only, durable guest admission. Rejection never invokes the GPU endpoint."""
+    import anyio, math
+    from datetime import datetime, timezone
+    from fastapi.responses import JSONResponse
+    from ..api.schemas import QueryRequest
+    from ..monitoring.postgres import DatabaseUnavailable, request_fingerprint
+    from .preflight import RATE_PER_SECOND, user_limits
+    try:
+        if not store.principal.startswith('guest_'):
+            return JSONResponse({'detail':'GUEST_ONLY'},status_code=403)
+        raw = bytearray()
+        async for chunk in request.stream():
+            raw.extend(chunk)
+            if len(raw)>32768:raise ValueError('INVALID_REQUEST')
+        parsed = QueryRequest.model_validate_json(bytes(raw))
+        from ..api.dependencies import ServiceLimits
+        server = ServiceLimits(duration_ms=120000,selection_rounds=10,policy_actions=24)
+        limits = parsed.limits.model_copy(update={k:getattr(server,k) for k in type(parsed.limits).model_fields if k not in parsed.limits.model_fields_set})
+        if (not parsed.client_request_id or parsed.corpus_id not in ('scifact','fiqa')
+                or parsed.strategy_id not in ('S0','S1','ANCHOR','POOLADAPT_AGENTIC') or parsed.allow_fallback
+                or any(getattr(limits,k)>getattr(server,k) for k in type(limits).model_fields)):
+            raise ValueError('INVALID_REQUEST')
+        expected = (parsed.fixed_k or server.fixed_k) if parsed.strategy_id in ('S0','ANCHOR') else 100 if parsed.strategy_id == 'S1' else limits.logical_ce_pairs
+        if (limits.logical_ce_pairs != expected or limits.ce_attempt_pairs != expected
+                or parsed.strategy_id == 'POOLADAPT_AGENTIC' and expected not in (20,50,100)):
+            raise ValueError('INVALID_REQUEST')
+        maximum = limits.ce_attempt_pairs+10  # May require the admission CE probe.
+        config = user_limits()
+        daily = {**config,'estimated_microusd':min(800000,round(config['estimated_usd']*1e6))}
+        daily.pop('estimated_usd')
+        day = datetime.now(timezone.utc).date().isoformat()
+        charges = {'queries':1,'ce_pairs':maximum,'initializations':1,
+                   'estimated_microusd':math.ceil((420*RATE_PER_SECOND+0.001)*1e6)}
+        if parsed.generation_mode == 'answer':
+            charges['generation'] = 1  # Conservatively prepaid; never refunded on ambiguity.
+        scopes = {'user-'+day:(charges,daily),
+            'user-'+store.principal+'-'+day:(charges,{**daily,'queries':min(5,daily['queries']),'generation':min(3,daily['generation'])}),
+            'rate-'+store.principal+'-'+str(int(time.time()//60)):({'queries':1},{'queries':3})}
+        admitted = await anyio.to_thread.run_sync(lambda:store.admit(identity=parsed.client_request_id,
+            owner='cpu-admission',dataset=parsed.corpus_id,strategy=parsed.strategy_id,maximum=maximum,
+            scopes=scopes,fingerprint=request_fingerprint(bytes(raw))))
+        # Completed duplicate is recovered here without invoking a GPU.
+        return JSONResponse({'recovered':admitted} if isinstance(admitted,dict) else {'admitted':True})
+    except (ValueError,DatabaseUnavailable) as exc:
+        known = {'USER_SPENDING_ALLOWANCE_EXHAUSTED','GUEST_REQUEST_IN_FLIGHT','IDEMPOTENCY_PAYLOAD_MISMATCH','EXECUTION_OUTCOME_UNKNOWN','DUPLICATE_DISPATCH','INVALID_REQUEST','REQUEST_RATE_LIMITED'}
+        return JSONResponse({'detail':str(exc) if str(exc) in known else 'AUTHORITATIVE_DATABASE_UNAVAILABLE'},status_code=409 if isinstance(exc,ValueError) else 503)

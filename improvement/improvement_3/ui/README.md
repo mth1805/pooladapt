@@ -1,3 +1,38 @@
+## Public AI Search & Research Studio
+
+Production guests open all six pages without a login prompt. Each session receives
+an authenticated random, HttpOnly cookie (Secure in production, SameSite=Lax,
+24-hour expiry). Existing strong `POOLADAPT_USERS_JSON` secrets derive a separate
+signing key; `POOLADAPT_GUEST_SECRET` is an optional dedicated 32+ character secret.
+Keep the exact HTTPS `POOLADAPT_APP_ORIGIN`. Owner/invited Basic credentials still
+work explicitly; `/owner` is the owner entry point. No authentication secret is public.
+
+Cloud guests require Modal mode, Neon history and the existing initialization
+approval flag. CPU-only admission atomically reserves the existing shared UTC-day
+allowance before any GPU call: at most $0.80 projected globally, 5 queries and
+3 conservatively reserved answer attempts per guest/day, and one active request
+per guest. Cold start, admission probes and provider calls are reserved; unknown
+outcomes retain their charges. Resetting cookies cannot reset the global ledger.
+A rejected admission never calls the GPU. CPU handoff is single-use and bound to
+the request fingerprint. There are no inference retries or navigation warmups.
+Guest Monitoring exposes only that principal's history and saved execution details.
+
+Answers select 1-3 complete source sentences with one existing Groq call. Short
+direct sentences are preferred, hypothetical numeric illustrations omitted, exact
+repeats deduplicated, and caveats/negation preserved. This is conservative quotation,
+not verified semantic synthesis. Unsupported answers abstain; provider failures
+remain separate. Citations retain request/source membership and exact offsets.
+
+Playground records the actual dataset, strategy and CE allowance independently of
+the editable form. Dashboard retains frozen cohorts, measurements and limitations;
+its measured CE predict duration is not relabeled as a model prediction. No research
+algorithm, checkpoint, TEST qrel or benchmark result is changed by the redesign.
+
+Verification uses existing backend tests, frontend typecheck/lint/Vitest/build,
+packaged-source isolation, rollback-only Neon checks, and browser checks at desktop
+and mobile sizes. Live inference must also fit the remaining durable daily allowance;
+this release does not raise or reset that allowance to obtain validation samples.
+
 ## Modal cloud mode amendment (2026-12-14)
 
 Run `../start_cloud.ps1` with server-only `POOLADAPT_BACKEND_URL`, `POOLADAPT_MODAL_KEY` and `POOLADAPT_MODAL_SECRET`. It starts Next.js only. The URL must be the actual deployed PoolAdapt endpoint; no endpoint is configured until deployment succeeds. Never put credentials in NEXT_PUBLIC variables. The server proxy preserves the existing page/API contracts and routes; Modal proxy authentication is attached server-side. Reads do not poll automatically; use Refresh on Overview. A cold-start failure is not operational readiness; recheck owner initialization. Existing local mode remains available through start_local.ps1.

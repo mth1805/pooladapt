@@ -29,8 +29,8 @@ const fixture={request_id:'a'.repeat(32),trace_id:'a'.repeat(32),status:'answere
 afterEach(cleanup);
 it('renders answer, citations, generation usage/cost/latency and existing CE metrics',()=>{
   state.result=execution.parse(fixture);state.ready=true;render(<Playground/>);
-  for(const text of ['SYNTHETIC MOCK answer','Citation IDs: fictional-note','0.000035 USD',
-      'output tokens including thinking','thinking tokens','generation latency ms','Logical CE pairs','Actual CE attempts']){
+  for(const text of ['SYNTHETIC MOCK answer','0.000035 USD',
+      'completion tokens including reasoning','reasoning tokens','generation latency ms','CE budget used','physical CE attempts']){
     expect(screen.getByText(text)).toBeTruthy();
   }
   expect(screen.getByText('openai/gpt-oss-20b')).toBeTruthy();
@@ -42,7 +42,7 @@ it('does not offer generation in this review and preserves evidence-only',()=>{
   state.ready=false;render(<Playground/>);
   expect(screen.queryByRole('option',{name:'Answer · requires authorized provider'})).toBeNull();
   expect(screen.queryByText('SYNTHETIC MOCK answer')).toBeNull();
-  expect(screen.getByText(/Evidence-only completion/)).toBeTruthy();
+  expect(screen.getByText(/Answer generation was not requested/)).toBeTruthy();
 });
 it('keeps old AG4 responses without accounting compatible',()=>{
   const {accounting,...legacy}=fixture.generation;
@@ -54,10 +54,10 @@ it('renders validated quotes with a request-bound Candidate Inspector link',()=>
  state.result=execution.parse({...fixture,candidate_previews:[{document_id:'hmac-note',source_id:'fictional-note',title:'Garden note',text:'Amber flowers need water.'}],
   generation:{...fixture.generation,citation_validation:'validated_exact_quotes',citation_spans:[{document_id:'fictional-note',quote:'Amber flowers',start:0,end:13}]}});
  render(<Playground/>);
- const source=screen.getByRole('link',{name:'Garden note'});
+ const source=screen.getByRole('link',{name:'Inspect source fictional-note',hidden:true});
  expect(source.getAttribute('href')).toBe('/inspector?request_id='+'a'.repeat(32)+'&document=hmac-note');
  expect(screen.getByText('Amber flowers')).toBeTruthy();
- expect(screen.getByText(/Exact citations do not prove semantic faithfulness/)).toBeTruthy();
+ expect(screen.getByText(/Relevance, exact quotations/)).toBeTruthy();
  expect((screen.getByRole('checkbox',{name:'Generate Answer'}) as HTMLInputElement).checked).toBe(false);
 });
 
@@ -77,7 +77,19 @@ it('opens actual highlighted evidence when a numbered citation is clicked',()=>{
 it('labels conservative excerpts separately from generated answers',()=>{
  state.result=execution.parse({...fixture,generation:{...fixture.generation,accounting:{...fixture.generation.accounting,answer_form:'extractive',claim_count:1,answer_support_status:'extractive_quotes_only'}}});
  render(<Playground/>);
- expect(screen.getByRole('heading',{name:'Extractive evidence'})).toBeTruthy();
+ expect(screen.getByRole('heading',{name:'Answer'})).toBeTruthy();
  expect(screen.queryByRole('heading',{name:'Generated answer'})).toBeNull();
- expect(screen.getByText(/No generated explanation is displayed/)).toBeTruthy();
+ expect(screen.getByText('Source excerpts')).toBeTruthy();
+});
+it('keeps the recorded dataset separate from edited form state and selects one method',()=>{
+ state.result=execution.parse({...fixture,usage:{...fixture.usage,logical_limit:20,logical_remaining:0},requested_strategy_id:'ANCHOR',effective_strategy_id:'ANCHOR',execution_context:{corpus_id:'fiqa',strategy_id:'ANCHOR',logical_ce_limit:20,generation_mode:'answer'}});
+ render(<Playground/>);
+ expect(screen.getByText(/FiQA.*Anchor Selection.*CE budget 20/)).toBeTruthy();
+ expect(screen.getByText('Previous run')).toBeTruthy();
+ const radios=screen.getAllByRole('radio') as HTMLInputElement[];
+ expect(radios.filter(r=>r.checked)).toHaveLength(1);
+ fireEvent.click(screen.getByRole('radio',{name:'Anchor Selection'}));
+ expect(radios.filter(r=>r.checked)).toHaveLength(1);
+ expect((screen.getByRole('radio',{name:'Anchor Selection'}) as HTMLInputElement).checked).toBe(true);
+ expect(screen.queryByText('Research History')).toBeNull();
 });

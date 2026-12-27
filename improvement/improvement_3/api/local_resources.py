@@ -37,8 +37,8 @@ def from_verified_cache(corpus: dict[str, dict[str, Any]], bm25: Any, *, cache: 
     """
     if bm25.document_ids != list(corpus):
         raise ValueError('BM25/corpus order mismatch')
-    from improvement.improvement_2.cross_domain.scripts.prepare_fiqa import verify_dense_cache
-    from improvement.improvement_2.cross_domain.scripts.run_cross_domain import local_model_identity, dense_model, hydrate_dense, offline_models
+    from improvement.improvement_3.adapters.legacy_runtime import verify_dense_cache
+    from improvement.improvement_3.adapters.legacy_runtime import local_model_identity, dense_model, hydrate_dense, offline_models
     from sentence_transformers import CrossEncoder
     from src.reranking.cross_encoder import CrossEncoderReranker
     from ..adapters.retrieval import HybridRetriever

@@ -60,7 +60,7 @@ def execute(*, config: GeminiConfig | None = None, output_dir: Path | None = Non
     """Execute one approved answer through the existing FastAPI service, no retry."""
     import os
     from fastapi.testclient import TestClient
-    from improvement.improvement_2.cross_domain.scripts.run_cross_domain import candidate_features
+    from improvement.improvement_3.adapters.legacy_runtime import candidate_features
     from ..api.dependencies import ServiceLimits
     from ..api.schemas import QueryResponse
     from .fixtures import SyntheticRetriever

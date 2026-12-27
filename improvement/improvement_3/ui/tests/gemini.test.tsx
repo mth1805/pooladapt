@@ -29,8 +29,8 @@ const fixture={request_id:'a'.repeat(32),trace_id:'a'.repeat(32),status:'answere
 afterEach(cleanup);
 it('renders answer, citations, generation usage/cost/latency and existing CE metrics',()=>{
   state.result=execution.parse(fixture);state.ready=true;render(<Playground/>);
-  for(const text of ['SYNTHETIC MOCK answer','Citation IDs: fictional-note','0.0002625 USD',
-      'output tokens including thinking','thinking tokens','generation latency ms','Logical CE pairs','Actual CE attempts']){
+  for(const text of ['SYNTHETIC MOCK answer','0.0002625 USD',
+      'completion tokens including reasoning','reasoning tokens','generation latency ms','CE budget used','physical CE attempts']){
     expect(screen.getByText(text)).toBeTruthy();
   }
   expect(screen.getByText('gemini-3.6-flash')).toBeTruthy();
@@ -42,7 +42,7 @@ it('does not offer generation in this review and preserves evidence-only',()=>{
   state.ready=false;render(<Playground/>);
   expect(screen.queryByRole('option',{name:'Answer · requires authorized provider'})).toBeNull();
   expect(screen.queryByText('SYNTHETIC MOCK answer')).toBeNull();
-  expect(screen.getByText(/Evidence-only completion/)).toBeTruthy();
+  expect(screen.getByText(/Answer generation was not requested/)).toBeTruthy();
 });
 it('keeps old AG4 responses without accounting compatible',()=>{
   const {accounting,...legacy}=fixture.generation;

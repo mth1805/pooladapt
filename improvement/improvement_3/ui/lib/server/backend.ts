@@ -83,6 +83,7 @@ export async function proxy(request:NextRequest,path:string){
     if(path==='health'){
       const payload=saved&&Date.now()-saved.at<45000?JSON.parse(saved.body):initialHealth();
       return NextResponse.json({...payload,execution_environment:'modal_gpu',snapshot_only:true,
+        actor_role:user?.guest?'guest':user?.owner?'owner':'user',frontend_revision:process.env.VERCEL_GIT_COMMIT_SHA??null,
         cloud_initialization_authorized:process.env.POOLADAPT_CLOUD_INITIALIZATION_AUTHORIZED==='1'},{headers:{'Cache-Control':'no-store'}});
     }
     if(path==='strategies'&&(!saved||Date.now()-saved.at>=1800000))return NextResponse.json(initialStrategies(),{headers:{'Cache-Control':'no-store'}});
@@ -122,6 +123,15 @@ export async function proxy(request:NextRequest,path:string){
   if(cloud&&state.pooladaptBusy)return fail('CLOUD_REQUEST_IN_FLIGHT',409);
   if(cloud)state.pooladaptBusy=true;
   try{
+    if(cloud&&user?.guest&&request.method==='POST'){
+      if(path!=='query'||!neon)return fail('GUEST_ADMISSION_UNAVAILABLE',503);
+      const admission=await fetch('https://mth1805--pooladapt-api-history.us-east.modal.run/admission/query',
+        {method:'POST',headers,body,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(30000)});
+      const text=await bounded(admission.body,6*1024*1024),decision=JSON.parse(text);
+      if(!admission.ok)return new NextResponse(text,{status:admission.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
+      if(decision.recovered)return NextResponse.json(decision.recovered,{headers:{'Cache-Control':'no-store','X-PoolAdapt-Recovered':'1'}});
+      if(decision.admitted!==true)return fail('GUEST_ADMISSION_UNAVAILABLE',503);
+    }
     const url=new URL('/'+path,base);url.search=request.nextUrl.search;
     const timeout=Number(process.env.POOLADAPT_PROXY_TIMEOUT_MS??125000);
     if(!Number.isInteger(timeout)||timeout<1000||timeout>180000)return fail('BACKEND_CONFIGURATION_INVALID',503);

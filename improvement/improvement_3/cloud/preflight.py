@@ -43,9 +43,9 @@ def live_approval() -> dict[str, Any] | None:
     now = datetime.now(timezone.utc)
     approved = datetime.fromisoformat(value['approved_at'])
     expires = datetime.fromisoformat(value['expires_at'])
-    f75 = value.get('campaign_kind') in ('f75', 'f75d', 'f76', 'f77')
+    f75 = value.get('campaign_kind') in ('f75', 'f75d', 'f76', 'f77', 'f78')
     funding_valid = (value.get('funding_basis') == 'explicit_owner_projected_spend_cap'
-                     and value.get('maximum_projected_usd') == ({'f75d':0.80,'f76':1.50,'f77':0.80}.get(value.get('campaign_kind'),1.0))) if f75 else (
+                     and value.get('maximum_projected_usd') == ({'f75d':0.80,'f76':1.50,'f77':0.80,'f78':0.50}.get(value.get('campaign_kind'),1.0))) if f75 else (
         (value.get('billing_verified') is True or value.get('evidence_policy') == 'live-hybrid-evidence-v2'
             and value.get('credit_attestation') == 'last_reported_not_fresh')
         and type(value.get('available_credit_usd')) in (int, float)
@@ -66,7 +66,16 @@ def live_approval() -> dict[str, Any] | None:
             or not math.isfinite(value['estimated_total_usd'])
             or not 0 < value.get('estimated_total_usd', 2) < (1.50 if value.get('campaign_kind') == 'f76' else 1)):
         raise ValueError('LIVE_APPROVAL_INVALID')
-    if value.get('campaign_kind') == 'f77':
+    if value.get('campaign_kind') == 'f78':
+        limits = validation_limits(value)
+        if (value.get('external_generation') is not True or value.get('generation_max_tokens') != 1024
+                or value.get('evidence_policy') != 'live-hybrid-evidence-v2'
+                or value['estimated_total_usd'] > 0.50
+                or type(value.get('planned_gpu_seconds')) is not int
+                or not limits['gpu_seconds'] <= value['planned_gpu_seconds'] <= 1200
+                or value['planned_gpu_seconds']*RATE_PER_SECOND+0.05 > value['estimated_total_usd']):
+            raise ValueError('F78_CAMPAIGN_SCOPE_INVALID')
+    elif value.get('campaign_kind') == 'f77':
         limits = validation_limits(value)
         if (value.get('external_generation') is not True or value.get('generation_max_tokens') != 1024
                 or value.get('evidence_policy') != 'live-hybrid-evidence-v2'
@@ -119,6 +128,9 @@ def validation_limits(approval: dict[str, Any]) -> dict[str, int]:
     elif approval.get('campaign_kind') == 'f77':
         maximum = {'queries':24,'ce_pairs':1200,'generation':20,'initializations':12,'gpu_seconds':2400,
                    'estimated_microusd':800000}
+    elif approval.get('campaign_kind') == 'f78':
+        maximum = {'queries':10,'ce_pairs':400,'generation':6,'initializations':2,'gpu_seconds':1200,
+                   'estimated_microusd':500000}
     limits = approval.get('campaign_limits', maximum | {'initializations':4})
     if (type(limits) is not dict or set(limits) != set(maximum)
             or any(type(limits[k]) is not int or not (0 <= limits[k] <= maximum[k]

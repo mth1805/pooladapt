@@ -242,6 +242,8 @@ class QueryService:
                                  models=result.trace['models'], config_sha256=result.trace['config_sha256'], record_kind=resource.record_kind,
                                  auto_decisions=result.trace.get('auto_decisions',[]),
                                  candidate_previews=result.candidate_previews,
+                                 execution_context={'corpus_id':request.corpus_id,'strategy_id':request.strategy_id,
+                                     'logical_ce_limit':limits.logical_ce_pairs,'generation_mode':request.generation_mode},
                                  compute_accounting=estimate_compute(latency['end_to_end'],resource.compute_rates))
         return response
 

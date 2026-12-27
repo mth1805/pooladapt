@@ -176,6 +176,7 @@ class RequestReservation:
         self.scopes, self.owner = scopes, owner
         self.physical = 0
         self.closed = False
+        self.prepaid_generation = False
 
     def dispatch(self, count: int) -> None:
         """No filesystem, SQL, Volume call or retry inside the CE hot loop."""
@@ -185,6 +186,9 @@ class RequestReservation:
 
     def reserve(self, name: str, amount: int = 1, dispatch_id: str | None = None) -> None:
         """Provider accounting stays separate and durable before Groq dispatch."""
+        if name == 'generation' and amount == 1 and self.prepaid_generation:
+            self.prepaid_generation = False
+            return
         if name == 'ce_pairs':
             self.dispatch(amount)
             return
@@ -265,6 +269,10 @@ class PostgresTraceStore(MemoryTraceStore):
                 if existing[1] == 'completed' and existing[2].get('response'):
                     return existing[2]['response']
                 raise ValueError('EXECUTION_OUTCOME_UNKNOWN')
+            if self.principal.startswith('guest_'):
+                db.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,0))', ('flight-'+self.principal,))
+                if db.execute("SELECT 1 FROM pooladapt.executions WHERE principal=%s AND status='reserved' LIMIT 1", (self.principal,)).fetchone():
+                    raise ValueError('GUEST_REQUEST_IN_FLIGHT')
             if db.execute('SELECT 1 FROM pooladapt.dispatch WHERE scope=ANY(%s) AND id=%s LIMIT 1',
                           (sorted(set(control[0].get('legacy_scopes',[]))|set(scopes)),identity)).fetchone():
                 raise ValueError('DUPLICATE_DISPATCH')
@@ -280,18 +288,38 @@ class PostgresTraceStore(MemoryTraceStore):
                     if name not in limits or type(amount) is not int or amount<0:
                         raise ValueError('ALLOWANCE_CONFIGURATION_INVALID')
                     value = existing_counters.get((scope,name),0)+amount
-                    if value>limits[name]:raise ValueError('USER_SPENDING_ALLOWANCE_EXHAUSTED')
+                    if value>limits[name]:raise ValueError('REQUEST_RATE_LIMITED' if scope.startswith('rate-') else 'USER_SPENDING_ALLOWANCE_EXHAUSTED')
                     updates.append({'scope':scope,'name':name,'value':str(value)})
                 self.scope_limits[scope] = limits
             with db.pipeline() if hasattr(db, 'pipeline') else nullcontext():
                 db.execute('INSERT INTO pooladapt.allowance SELECT scope,name,value FROM jsonb_to_recordset(%s::jsonb) AS v(scope text,name text,value numeric) ON CONFLICT(scope,name) DO UPDATE SET value=EXCLUDED.value',(encoded(updates),))
                 db.execute('INSERT INTO pooladapt.dispatch SELECT unnest(%s::text[]),%s',(sorted(scopes),identity))
                 db.execute("INSERT INTO pooladapt.executions(id,principal,client_id,dataset,strategy,owner,status,ce_reserved,scopes,details) VALUES (%s,%s,%s,%s,%s,%s,'reserved',%s,%s::jsonb,%s::jsonb)",
-                    (identity,self.principal,identity,dataset,strategy,owner,maximum,encoded(sorted(scopes)),encoded({'fingerprint':fingerprint})))
+                    (identity,self.principal,identity,dataset,strategy,owner,maximum,encoded(sorted(scopes)),encoded({'fingerprint':fingerprint,'scope_limits':{s:limits for s,(_,limits) in scopes.items()},'prepaid_generation':owner=='cpu-admission' and any(charges.get('generation',0) for charges,_ in scopes.values())})))
         self.pending = {}
         self.events.clear()
         self.completed.clear()
         return RequestReservation(self,identity,maximum,sorted(scopes),owner)
+
+    def adopt(self, identity: str, fingerprint: str, owner: str) -> RequestReservation | dict:
+        """Transfer one CPU-prepaid guest admission to a GPU owner, without replay."""
+        with self.database.transaction() as db:
+            row = db.execute('SELECT owner,status,details,ce_reserved,scopes FROM pooladapt.executions WHERE principal=%s AND client_id=%s FOR UPDATE', (self.principal,identity)).fetchone()
+            if not row or row[2].get('fingerprint') != fingerprint:
+                raise ValueError('GUEST_ADMISSION_REQUIRED')
+            details = restore_response(row[2])
+            if row[1] == 'completed' and details.get('response'):
+                return details['response']
+            if row[0] != 'cpu-admission' or row[1] != 'reserved':
+                raise ValueError('EXECUTION_OUTCOME_UNKNOWN')
+            db.execute('UPDATE pooladapt.executions SET owner=%s WHERE principal=%s AND client_id=%s', (owner,self.principal,identity))
+            self.scope_limits.update(details['scope_limits'])
+        self.pending = {}
+        self.events.clear()
+        self.completed.clear()
+        reservation = RequestReservation(self,identity,row[3],row[4],owner)
+        reservation.prepaid_generation = bool(details.get('prepaid_generation'))
+        return reservation
 
     def save(self, trace: dict) -> None:
         validate_trace(trace)

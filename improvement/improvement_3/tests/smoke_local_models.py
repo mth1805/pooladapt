@@ -40,7 +40,7 @@ def main() -> None:
         from src.retrieval.bm25 import BM25Retriever
         from src.retrieval.dense import DenseRetriever
         from src.reranking.cross_encoder import CrossEncoderReranker
-        from improvement.improvement_2.cross_domain.scripts.run_cross_domain import local_model_identity
+        from improvement.improvement_3.adapters.legacy_runtime import local_model_identity
         from improvement.improvement_3.adapters.retrieval import HybridRetriever
         from improvement.improvement_3.adapters.reranker import CrossEncoderAdapter
         from improvement.improvement_3.agent.evidence import ObservableEvidenceEvaluator

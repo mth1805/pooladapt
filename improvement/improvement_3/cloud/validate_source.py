@@ -42,7 +42,7 @@ def main() -> None:
                 'from improvement.improvement_3.agent.auto import load_policy; '
                 'assert load_policy()["source_split"] == "TRAIN"; '
                 'from improvement.improvement_3.cloud.runtime import create_cloud_app; '
-                'from improvement.improvement_2.cross_domain.scripts.run_cross_domain import hydrate_dense; '
+                'from improvement.improvement_3.adapters.legacy_runtime import hydrate_dense; '
                 'from improvement.improvement_3.monitoring.trace import trace_schema; '
                 'assert trace_schema("ag3-trace-v1")["properties"]["schema_version"]["const"] == "ag3-trace-v1"; '
                 'print("ISOLATED_PACKAGED_IMPORT_PASS")')

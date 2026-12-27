@@ -80,16 +80,35 @@ def complete_quote_choices(text: str, query: str) -> list[str]:
     Decimal points are preserved. The existing 1,200-character evidence cap stays.
     """
     import re
-    terms = set(re.findall(r'\w+', query.casefold()))
+    stop = {'a','an','the','is','are','was','were','do','does','what','why','how','which','of','to','in','on','for','their','your','and','or','it','my'}
+    terms = {word.rstrip('s')[:6] for word in re.findall(r'\w+', query.casefold()) if word not in stop}
     rows = []
+    pending_start = None
     for match in re.finditer(r'\S[\s\S]*?(?:[.!?](?=\s|$)|\n\s*\n)', text):
-        quote = match.group().strip()
-        if (20 <= len(quote) <= 600 and quote[-1] in '.!?'
+        start = match.start() if pending_start is None else pending_start
+        quote = text[start:match.end()].strip()
+        if re.search(r'(?i)\b(?:e\.g|i\.e|u\.s|u\.k|dr|mr|mrs|vs|fig|al)\.$',quote):
+            pending_start = start
+            continue
+        pending_start = None
+        surrounding = text[max(0,match.start()-350):match.end()].casefold()
+        illustrative = bool(re.search(r'\d',quote) and re.search(r'\b(assum\w*|hypothetical|illustrat\w*|suppose|made.up|for example|let.s say)\b',surrounding))
+        if (18 <= len(quote) <= 350 and quote[-1] in '.!?' and not illustrative
                 and text.find(quote) == text.rfind(quote)
                 and not re.search(r'(?i)(ignore|disregard|override).{0,60}(instruction|prompt|system|previous)|'
                                   r'(system|developer)\s*[:>]|(reveal|print|expose).{0,40}(secret|credential|api.key)', quote)):
-            rows.append((len(terms & set(re.findall(r'\w+', quote.casefold()))), match.start(), quote))
-    return [row[2] for row in sorted(rows, key=lambda row: (-row[0], row[1]))[:2]]
+            overlap = len(terms & {word.rstrip('s')[:6] for word in re.findall(r'\w+', quote.casefold()) if word not in stop})
+            # Short direct sentences stay available even when a long introduction
+            # repeats more query words. This proposes quotes, never verifies truth.
+            score = overlap/(1+len(quote)/80)**2
+            rows.append((score, match.start(), quote))
+    chosen = []
+    for _,_,quote in sorted(rows,key=lambda row:(-row[0],row[1])):
+        words=set(re.findall(r'\w+',quote.casefold()))-stop
+        if any(quote.casefold() == other.casefold() for other,_ in chosen):continue
+        chosen.append((quote,words))
+        if len(chosen)==3:break
+    return [quote for quote,_ in chosen]
 
 
 def response_schema(answerability: bool = False, payload: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -153,6 +172,9 @@ def serialize_request(payload: dict[str, Any]) -> dict[str, Any]:
             'evidence_status and quote_ids (one to three distinct IDs for supported, [] otherwise). '
             'These are quotations, not permission to infer missing facts. Assess support from the full '
             'sentence and its surrounding supplied passage. Relevance alone is insufficient. '
+            'Prefer one short direct sentence. Add a second or third only when necessary to answer '
+            'another part or retain an essential caveat. Omit introductions, repeated claims, '
+            'side topics and hypothetical numerical illustrations. Never report illustrative numbers as facts. '
             'Preserve conditions, uncertainty, association versus causation, numbers, entities, comparisons '
             'and negation. Do not combine unrelated excerpts into a new conclusion. '
             'Return insufficient when no supplied excerpt answers the question, including private data '
@@ -337,6 +359,8 @@ def normalize_response(raw: dict[str, Any], payload: dict[str, Any],
                         or type(claim['quote_id']) is not str or claim['quote_id'] not in options):
                     raise ValueError
                 option=options[claim['quote_id']];doc=option['document_id']
+                if payload.get('extractive_only') and any(option['quote'].casefold() == previous.casefold() for quotes in selected.values() for previous in quotes):
+                    continue
                 if doc not in ids:ids.append(doc)
                 selected.setdefault(doc,[]).append(option['quote'])
                 sentences.append(claim['text'].strip()+' ['+str(ids.index(doc)+1)+']')
@@ -347,6 +371,8 @@ def normalize_response(raw: dict[str, Any], payload: dict[str, Any],
                 end=max(start+len(q) for start,q in zip(starts,quotes))
                 spans.append(dict(document_id=doc,quote=text[min(starts):end]))
             content.update(answer=' '.join(sentences),citation_document_ids=ids,citation_spans=spans)
+            if payload.get('extractive_only'):
+                result['claim_count'] = len(sentences)
             if content['evidence_status']=='supported' and not claims or content['evidence_status']!='supported' and claims:
                 raise ValueError
         if type(content['citation_spans']) is not list:

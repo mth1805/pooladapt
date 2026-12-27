@@ -64,3 +64,4 @@ class QueryResponse(StrictModel):
     auto_decisions: list[dict[str, Any]] = Field(default_factory=list)
     compute_accounting: dict[str, Any] = Field(default_factory=dict)
     candidate_previews: list[dict[str, Any]] = Field(default_factory=list)
+    execution_context: dict[str, Any] = Field(default_factory=dict)

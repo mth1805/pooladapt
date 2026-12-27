@@ -59,7 +59,7 @@ class HybridRetriever:
         self.corpus, self.bm25, self.dense = corpus, bm25, dense
 
     def retrieve(self, context: QueryContext) -> RetrievalResult:
-        from improvement.improvement_2.cross_domain.scripts.run_cross_domain import candidate_features, a1_features
+        from improvement.improvement_3.adapters.legacy_runtime import candidate_features, a1_features
         started = time.perf_counter()
         sparse = self.bm25.retrieve(context.active_query, 100)
         sparse_done = time.perf_counter()

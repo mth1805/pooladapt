@@ -35,7 +35,7 @@ export const queryRequest = z.object({query:z.string().min(1).max(4096).refine(x
   client_request_id:z.string().regex(/^[a-f0-9]{32}$/).optional(),
   generation_mode:z.enum(['evidence_only','answer']),allow_fallback:z.boolean()}).strict().refine(x=>x.fixed_k===undefined||x.strategy_id==='S0'||x.strategy_id==='ANCHOR',{message:'fixed_k requires a fixed selector'});
 export const execution = z.object({candidate_previews:z.array(z.object({document_id:z.string(),source_id:z.string(),title:z.string(),text:z.string()})).default([]),request_id:z.string().regex(/^[a-f0-9]{32}$/),trace_id:z.string().nullable(),status,
-  answer:z.string().nullable(),citations:z.array(z.string()),
+  execution_context:z.object({corpus_id:z.string(),strategy_id:z.string(),logical_ce_limit:count,generation_mode:z.string()}).optional(),answer:z.string().nullable(),citations:z.array(z.string()),
   evidence:z.array(z.object({id:z.string(),title:z.string().optional(),text:z.string().optional(),reranker_score:finite.optional()}).passthrough()),
   candidates:z.array(z.object({id:z.string(),rank:count.min(1),rrf_score:finite,reranker_score:finite.optional()})),
   selection_rounds:z.array(z.object({round:count,action:z.string(),reason:z.string(),document_ids:z.array(z.string())})),
@@ -48,7 +48,7 @@ export const execution = z.object({candidate_previews:z.array(z.object({document
   latency_ms:timings,evidence_assessment:z.object({status:z.string(),reason:z.string(),assessor_version:z.string().nullable(),document_ids:z.array(z.string()),signals:z.record(z.string(),z.union([finite,z.string(),z.boolean(),z.null()])).default({})}),
   termination_reason:z.string(),fallback_used:z.boolean(),generation:z.object({status:z.string(),provider:z.string().nullable(),model_id:z.string().nullable(),
     input_tokens:count.nullable(),output_tokens:count.nullable(),error_code:z.string().nullable(),citation_validation:z.string().optional(),citation_spans:z.array(z.object({document_id:z.string(),quote:z.string(),start:count,end:count}).passthrough()).default([]),accounting:generationAccounting}),models,config_sha256:z.string(),record_kind:kind});
-export const health = z.object({execution_environment:z.string().optional(),snapshot_only:z.boolean().optional(),cloud_initialization_authorized:z.boolean().optional(),liveness:z.boolean(),readiness:z.boolean(),registered_corpora:z.array(z.string()),reason_codes:z.array(z.string()),
+export const health = z.object({actor_role:z.enum(['owner','user','guest']).optional(),frontend_revision:z.string().nullable().optional(),execution_environment:z.string().optional(),snapshot_only:z.boolean().optional(),cloud_initialization_authorized:z.boolean().optional(),liveness:z.boolean(),readiness:z.boolean(),registered_corpora:z.array(z.string()),reason_codes:z.array(z.string()),
   resource_readiness:z.record(z.string(),z.object({registered:z.boolean(),initialized:z.boolean(),operational:z.boolean(),state:z.string(),reason_codes:z.array(z.string())})).optional(),
   worker_status:z.string(),dependency_status:z.string(),resource_identity_status:z.string(),
   corpus_capabilities:z.record(z.string(),z.object({generation_ready:z.boolean(),retry_ready:z.boolean(),record_kind:kind.optional(),anchor_ready:z.boolean().optional(),reason_codes:z.array(z.string())})).optional()});

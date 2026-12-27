@@ -35,7 +35,7 @@ def main() -> None:
         torch.set_num_threads(2)
         from sentence_transformers import CrossEncoder
         from fastapi.testclient import TestClient
-        from improvement.improvement_2.cross_domain.scripts.run_cross_domain import local_model_identity, dense_model
+        from improvement.improvement_3.adapters.legacy_runtime import local_model_identity, dense_model
         from src.retrieval.bm25 import BM25Retriever
         from src.retrieval.dense import DenseRetriever
         from src.reranking.cross_encoder import CrossEncoderReranker

@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from src.reranking.cross_encoder import CrossEncoderReranker
-from improvement.improvement_2.cross_domain.scripts.run_cross_domain import candidate_features
+from improvement.improvement_3.adapters.legacy_runtime import candidate_features
 from ..adapters.reranker import CrossEncoderAdapter
 from ..agent.orchestrator import AgentEngine
 from ..agent.state import EvidenceAssessment, FeatureBundle, QueryContext, RetrievalResult

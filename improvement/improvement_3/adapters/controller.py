@@ -28,7 +28,7 @@ class FixedBudgetController:
 class FrozenBudgetController:
     """Opt-in seam for an already verified real FrozenArtifact, never an OOF table."""
     def __init__(self, artifact: object) -> None:
-        from improvement.improvement_2.cross_domain.scripts.run_cross_domain import FrozenArtifact
+        from improvement.improvement_3.adapters.legacy_runtime import FrozenArtifact
         if not isinstance(artifact, FrozenArtifact) or artifact.metadata["kind"] != "adaptive_controller":
             raise EngineError("CONTROLLER_UNAVAILABLE")
         self.artifact = artifact

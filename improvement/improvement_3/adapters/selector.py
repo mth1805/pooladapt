@@ -103,7 +103,7 @@ class FrozenAnchorSelector:
 class LearnedCandidateSelector:
     """Future verified-artifact adapter; construction does not train or load mocks."""
     def __init__(self, artifact: object) -> None:
-        from improvement.improvement_2.cross_domain.scripts.run_cross_domain import FrozenArtifact
+        from improvement.improvement_3.adapters.legacy_runtime import FrozenArtifact
         if not isinstance(artifact, FrozenArtifact) or artifact.metadata['kind'] != 'candidate_scorer':
             raise EngineError("SELECTOR_UNAVAILABLE")
         self.artifact = artifact

@@ -21,7 +21,7 @@ from improvement.improvement_3.evaluation.worker import EngineWorker
 from improvement.improvement_3.evaluation.final_protocol import configuration,arms
 from improvement.improvement_3.agent.state import RetrievalResult,FeatureBundle
 from improvement.improvement_3.adapters.reranker import CrossEncoderAdapter
-from improvement.improvement_2.cross_domain.scripts.run_cross_domain import candidate_features
+from improvement.improvement_3.adapters.legacy_runtime import candidate_features
 from improvement.improvement_3.monitoring.trace import validate_trace
 from src.reranking.cross_encoder import CrossEncoderReranker
 class Retrieval:

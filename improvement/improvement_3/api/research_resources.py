@@ -191,7 +191,7 @@ def load_pinned_runtime(spec: ResearchSpec, corpus: dict[str, Any], bm25: Any, v
     Does not encode documents or run CE inference. Existing retrieval semantics
     are reused; shared evaluation-query CE scores are never attached.
     """
-    from improvement.improvement_2.cross_domain.scripts.run_cross_domain import dense_model,hydrate_dense,offline_models
+    from improvement.improvement_3.adapters.legacy_runtime import dense_model,hydrate_dense,offline_models
     from sentence_transformers import CrossEncoder
     from src.reranking.cross_encoder import CrossEncoderReranker
     from ..adapters.retrieval import HybridRetriever

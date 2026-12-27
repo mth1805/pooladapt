@@ -20,7 +20,6 @@ def source_files(root: Path) -> list[Path]:
              'src/evaluation/phase2_inputs.py', 'src/evaluation/retrieval_metrics.py',
              'src/pooladapt/features.py', 'src/pooladapt/selector.py', 'src/retrieval/bm25.py', 'src/retrieval/dense.py',
              'src/retrieval/rrf.py', 'src/reranking/cross_encoder.py',
-             'improvement/improvement_2/cross_domain/scripts/run_cross_domain.py',
              'improvement/improvement_2/scripts/protocol.py', 'improvement/improvement_2/scripts/shared_helpers.py',
              'improvement/improvement_2/configs/query_level_schema.yaml',
              'improvement/improvement_3/resources/bm25_owner.py',

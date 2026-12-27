@@ -79,7 +79,10 @@ def main() -> None:
         reserve(r,args.receipt,'deployment')
     with args.receipt.with_suffix('.consumed.json').open('x') as handle:
         json.dump(dict(receipt_sha256=sha(args.receipt),state='DEPLOY_STARTED_NO_AUTOMATIC_RETRY'),handle)
-    subprocess.run(base+['deploy','--env','main','--strategy','recreate','-m','improvement.improvement_3.cloud.modal_app'],check=True)
+    # Modal emits Unicode progress symbols even through a Windows pipe. Pin the
+    # child encoding so console output cannot abort an otherwise valid deployment.
+    subprocess.run(base+['deploy','--env','main','--strategy','recreate','-m','improvement.improvement_3.cloud.modal_app'],
+                   check=True,env={**os.environ,'PYTHONUTF8':'1','PYTHONIOENCODING':'utf-8'})
 
 
 if __name__=='__main__':main()

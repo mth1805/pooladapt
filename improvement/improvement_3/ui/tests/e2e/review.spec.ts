@@ -6,7 +6,7 @@ expect.configure({timeout:20000});
 
 test('current six-page Studio, fixture-only execution, research provenance and zero navigation inference',async({page,request})=>{
   test.setTimeout(360000);
-  const temp=await mkdtemp(path.join(os.tmpdir(),'pooladapt-browser-review-'));
+  const temp=process.env.POOLADAPT_REVIEW_DIR??await mkdtemp(path.join(os.tmpdir(),'pooladapt-browser-review-'));
   const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   let posts=0;page.on('request',r=>{if(r.method()==='POST'&&r.url().endsWith('/query'))posts++;});
   try{
@@ -37,6 +37,7 @@ test('current six-page Studio, fixture-only execution, research provenance and z
       expect(posts).toBe(index+1);
     }
     const savedPosts=posts;
+    await page.screenshot({path:path.join(temp,'playground-result.png'),fullPage:true});
     await page.getByRole('link',{name:'Inspect candidates',exact:false}).first().click();
     await expect(page.getByRole('group',{name:'Candidate pool grid'}).getByRole('button')).toHaveCount(100);
     const snapshot=await (await request.get(`/api/pooladapt/inspection/${last}`)).json();
@@ -55,7 +56,7 @@ test('current six-page Studio, fixture-only execution, research provenance and z
     expect(await page.locator('.decision-timeline li').count()).toBe(recorded.engine_trace.events.length);
     await page.getByRole('link',{name:'Research Dashboard',exact:true}).click();
     await expect(page.locator('.method-chip')).toHaveCount(7);
-    await expect(page.getByText('Pending Calibration',{exact:true}).first()).toBeVisible();
+    await expect(page.getByText(catalog.sage_calibration?.status??'Pending Calibration',{exact:true}).first()).toBeVisible();
     await expect(page.getByRole('heading',{name:'Strategy comparison'})).toBeVisible();
     await expect(page.getByText('0.391185',{exact:true}).first()).toBeVisible();
     await page.getByRole('combobox',{name:'Statistical protocol'}).selectOption('F5');
@@ -81,5 +82,5 @@ test('current six-page Studio, fixture-only execution, research provenance and z
     // A missing backend never becomes an invented successful response.
     await page.route('**/api/pooladapt/strategies',r=>r.fulfill({status:502,contentType:'application/json',body:JSON.stringify({detail:'BACKEND_UNAVAILABLE'})}));
     await page.reload();await page.goto('/playground');await expect(page.getByRole('button',{name:'Run Query',exact:true})).toBeDisabled();
-  }finally{await rm(temp,{recursive:true,force:true});}
+  }finally{if(!process.env.POOLADAPT_REVIEW_DIR)await rm(temp,{recursive:true,force:true});}
 });

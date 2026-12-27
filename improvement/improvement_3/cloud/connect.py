@@ -22,7 +22,7 @@ def main() -> None:
     """Accept an actual endpoint, then create exactly one labelled proxy token."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--endpoint')
-    parser.add_argument('--neon', choices=('audit','plan','import','verify','test','profile','rehearse','timings','research'),
+    parser.add_argument('--neon', choices=('audit','plan','import','verify','test','profile','rehearse','timings','research','allowance'),
                         help='CPU-only scoped Neon operations; import requires deployed Neon-only source.')
     args = parser.parse_args()
     if args.neon:
@@ -104,6 +104,12 @@ try:
    print(json.dumps({'connection_ms':(time.perf_counter_ns()-start)/1e6,'tls_client_verified':db.pgconn.ssl_in_use,
     'identity':db.execute("SELECT current_database(),current_user,has_schema_privilege(current_user,'pooladapt','USAGE'),has_schema_privilege(current_user,'pooladapt','CREATE')").fetchone(),
     'tables':db.execute("SELECT tablename FROM pg_tables WHERE schemaname='pooladapt'").fetchall()}))
+ elif operation=='allowance':
+  from datetime import datetime,timezone
+  day='user-'+datetime.now(timezone.utc).date().isoformat()
+  with database.transaction() as db:
+   counters=db.execute('SELECT name,value::text FROM pooladapt.allowance WHERE scope=%s ORDER BY name',(day,)).fetchall()
+  print(json.dumps({'scope':day,'counters':dict(counters),'gpu':False}))
  elif operation in ('timings','research'):
   database.verify()
   if operation=='timings':

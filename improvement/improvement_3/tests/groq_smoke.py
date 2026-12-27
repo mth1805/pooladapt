@@ -59,7 +59,7 @@ def execute(digest: str, *, out: Path | None = None, authorization_id: str = 'gr
             citation_diagnostics: bool = False) -> int:
     """Run controls and exactly one explicitly approved answer via existing API flow."""
     from fastapi.testclient import TestClient
-    from improvement.improvement_2.cross_domain.scripts.run_cross_domain import candidate_features
+    from improvement.improvement_3.adapters.legacy_runtime import candidate_features
     from ..api.dependencies import ServiceLimits
     from ..api.schemas import QueryResponse
     from .fixtures import SyntheticRetriever

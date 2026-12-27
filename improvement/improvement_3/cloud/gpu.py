@@ -158,7 +158,7 @@ class SharedModels:
 
     def loader(self, spec: Any, corpus: Any, bm25: Any, vectors: Any) -> Any:
         """Hydrate verified cache and preserve existing retrieval/reranking adapters."""
-        from improvement.improvement_2.cross_domain.scripts.run_cross_domain import hydrate_dense
+        from improvement.improvement_3.adapters.legacy_runtime import hydrate_dense
         from src.reranking.cross_encoder import CrossEncoderReranker
         from ..api.dependencies import CorpusResources
         from ..api.local_resources import loaded_model_reference as ref

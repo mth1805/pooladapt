@@ -323,6 +323,30 @@ def run_neon_integration() -> dict:
             # Duplicate finalization never refunds a second time.
             store.finalize(second,{'trace_id':trace_id,'status':'evidence_only'})
             assert connection.execute('SELECT value FROM pooladapt.allowance WHERE scope=%s AND name=%s',(token,'ce_pairs')).fetchone()[0]==70; assertions+=1
+            # Public guests use the same SQL authority with a one-time CPU handoff.
+            guest=PostgresTraceStore(database,'guest_'+token+token)
+            guest_id=uuid.uuid4().hex
+            guest_scopes={token+'_guest':({'queries':1,'ce_pairs':30,'generation':1},
+                {'queries':5,'ce_pairs':400,'generation':3})}
+            prepaid=admission(guest,identity=guest_id,owner='cpu-admission',maximum=30,scopes=guest_scopes)
+            assert isinstance(prepaid,RequestReservation); assertions+=1
+            try: admission(guest,identity=uuid.uuid4().hex,maximum=30,scopes=guest_scopes)
+            except ValueError as exc: assert str(exc)=='GUEST_REQUEST_IN_FLIGHT'; assertions+=1
+            else: raise AssertionError('parallel guest admitted')
+            handed=guest.adopt(guest_id,'digest','gpu-fixture')
+            handed.reserve('generation')
+            assert connection.execute("SELECT value FROM pooladapt.allowance WHERE scope=%s AND name='generation'",(token+'_guest',)).fetchone()[0]==1; assertions+=1
+            try: guest.adopt(guest_id,'digest','second-fixture')
+            except ValueError as exc: assert str(exc)=='EXECUTION_OUTCOME_UNKNOWN'; assertions+=1
+            else: raise AssertionError('handoff replayed')
+            handed.dispatch(20)
+            guest_trace=uuid.uuid4().hex
+            guest.pending={'trace':{'request_id':guest_trace},'metadata':{'status':'evidence_only'},'summary':{'status':'evidence_only'}}
+            guest.finalize(handed,{'trace_id':guest_trace,'status':'evidence_only'})
+            assert guest.adopt(guest_id,'digest','recovery')['trace_id']==guest_trace; assertions+=1
+            try: PostgresTraceStore(database,'guest_'+uuid.uuid4().hex+token)._details(guest_trace)
+            except KeyError: assertions+=1
+            else: raise AssertionError('cross-guest trace disclosed')
             raise psycopg.Rollback()
         assert not connection.execute('SELECT 1 FROM pooladapt.executions WHERE principal=%s',(store.principal,)).fetchone(); assertions+=1
         # Independent pooled connections must serialize a shared spending scope.
